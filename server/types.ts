@@ -22,7 +22,7 @@ export interface ChatMessage {
   targets?: string[];
   attached_filename?: string | null;
   attached_chars?: number;
-  attached_b2_key?: string | null;
+  attached_storage_key?: string | null;
   attached_download_url?: string | null;
   fallback_used?: boolean;
   fallback_reason?: string | null;

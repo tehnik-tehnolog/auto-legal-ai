@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import multer from 'multer';
-import { b2Storage } from './server/b2Storage';
+import { hfStorage } from './server/hfStorage';
 import {
   CHROMA_DIR,
   DATA_DIR,
+  HF_AUTO_SYNC,
+  HF_BUCKET_ID,
   LEGAL_CHAPTERS_FILE,
   PDD_CHAPTERS_FILE,
   SERVER_PORT,
@@ -54,11 +56,11 @@ async function resolveAuthenticatedEmail(req: Request): Promise<string | null> {
 }
 
 async function hydrateAttachmentUrls(messages: ChatMessage[]): Promise<ChatMessage[]> {
-  if (!b2Storage.isConfigured()) return messages;
+  if (!hfStorage.isConfigured()) return messages;
   return Promise.all(
     messages.map(async (m) => {
-      if (m.attached_b2_key && !m.attached_download_url) {
-        const url = await b2Storage.getPresignedUrl(m.attached_b2_key);
+      if (m.attached_storage_key && !m.attached_download_url) {
+        const url = await hfStorage.getPresignedUrl(m.attached_storage_key);
         return { ...m, attached_download_url: url };
       }
       return m;
@@ -98,8 +100,8 @@ async function startServer(): Promise<void> {
   app.get(['/api/health', '/healthz'], (_req: Request, res: Response) => {
     res.json({
       ok: true,
-      b2: b2Storage.isConfigured(),
-      b2Sync: b2Storage.getSyncStatus(),
+      hfBucket: hfStorage.isConfigured(),
+      hfSync: hfStorage.getSyncStatus(),
       supabase: dbService.isSupabaseConfigured(),
       kb: ragEngine.getStats(),
     });
@@ -185,19 +187,21 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // KB stats & manual B2 re-sync endpoint
+  // KB stats & manual Hugging Face Bucket re-sync endpoint
   app.get('/api/kb/stats', (_req: Request, res: Response) => {
     res.json(ragEngine.getStats());
   });
 
   app.post('/api/kb/sync', async (_req: Request, res: Response) => {
-    if (!b2Storage.isConfigured()) {
-      res.status(400).json({ error: 'Backblaze B2 is not configured.' });
+    if (!hfStorage.isConfigured()) {
+      res.status(400).json({
+        error: `Hugging Face Bucket (${HF_BUCKET_ID}) S3 credentials are not configured.`,
+      });
       return;
     }
-    const summary = await b2Storage.syncKbFromB2(DATA_DIR);
+    const summary = await hfStorage.syncKbFromHf(DATA_DIR);
     ragEngine.reload();
-    res.json({ summary, status: b2Storage.getSyncStatus(), kb: ragEngine.getStats() });
+    res.json({ summary, status: hfStorage.getSyncStatus(), kb: ragEngine.getStats() });
   });
 
   // Legal docs catalog & single-doc lookup
@@ -404,7 +408,7 @@ async function startServer(): Promise<void> {
 
       let extractedText = '';
       let attachedFilename: string | null = null;
-      let attachedB2Key: string | null = null;
+      let attachedStorageKey: string | null = null;
       let attachedDownloadUrl: string | null = null;
 
       if (req.file) {
@@ -414,23 +418,23 @@ async function startServer(): Promise<void> {
         );
         extractedText = await extractTextFromFile(req.file.buffer, attachedFilename);
 
-        if (b2Storage.isConfigured()) {
-          attachedB2Key = await b2Storage.uploadUserAttachment(
+        if (hfStorage.isConfigured()) {
+          attachedStorageKey = await hfStorage.uploadUserAttachment(
             email,
             chatId,
             attachedFilename,
             req.file.buffer,
             req.file.mimetype
           );
-          if (attachedB2Key) {
+          if (attachedStorageKey) {
             await dbService.recordDocument(
-              attachedB2Key,
+              attachedStorageKey,
               email,
               chatId,
               attachedFilename,
               req.file.size
             );
-            attachedDownloadUrl = await b2Storage.getPresignedUrl(attachedB2Key);
+            attachedDownloadUrl = await hfStorage.getPresignedUrl(attachedStorageKey);
           }
         }
       }
@@ -440,7 +444,7 @@ async function startServer(): Promise<void> {
         content: prompt,
         attached_filename: attachedFilename,
         attached_chars: extractedText.length,
-        attached_b2_key: attachedB2Key,
+        attached_storage_key: attachedStorageKey,
         attached_download_url: attachedDownloadUrl,
       };
       await dbService.appendMessage(email, chatId, userMessage);
@@ -545,7 +549,7 @@ async function startServer(): Promise<void> {
 
   app.listen(SERVER_PORT, '0.0.0.0', () => {
     console.log(`[Server] Legal RAG Express + React listening on http://0.0.0.0:${SERVER_PORT}`);
-    // Hydrate KB from Backblaze B2 if any core KB file is missing and warm up BM25 indices in background
+    // Hydrate KB from Hugging Face Bucket if any core KB file is missing and warm up BM25 indices in background
     void (async () => {
       const hasCoreKb = () =>
         fs.existsSync(LEGAL_CHAPTERS_FILE) &&
@@ -553,20 +557,22 @@ async function startServer(): Promise<void> {
         fs.existsSync(path.join(CHROMA_DIR, 'legal_laws_chunks.json')) &&
         fs.existsSync(path.join(CHROMA_DIR, 'parent_store.json'));
 
-      const needsB2Sync = !hasCoreKb();
+      const needsHfSync = !hasCoreKb();
 
-      if (b2Storage.isConfigured() && (needsB2Sync || process.env.B2_AUTO_SYNC === 'true')) {
-        console.log(`[B2] Starting KB sync into ${DATA_DIR}...`);
-        const summary = await b2Storage.syncKbFromB2(DATA_DIR);
-        if (needsB2Sync && summary.errors > 0 && summary.downloaded === 0) {
-          console.warn('[B2] Initial sync encountered errors; retrying once in 5s...');
+      if (hfStorage.isConfigured() && (needsHfSync || HF_AUTO_SYNC)) {
+        console.log(`[HF Bucket] Starting KB sync from ${HF_BUCKET_ID} into ${DATA_DIR}...`);
+        const summary = await hfStorage.syncKbFromHf(DATA_DIR);
+        if (needsHfSync && summary.errors > 0 && summary.downloaded === 0) {
+          console.warn('[HF Bucket] Initial sync encountered errors; retrying once in 5s...');
           await new Promise((r) => setTimeout(r, 5000));
-          await b2Storage.syncKbFromB2(DATA_DIR);
+          await hfStorage.syncKbFromHf(DATA_DIR);
         }
         ragEngine.reload();
       } else {
-        if (needsB2Sync && !b2Storage.isConfigured()) {
-          console.warn('[B2] Core KB files are missing and Backblaze B2 env vars are not set.');
+        if (needsHfSync && !hfStorage.isConfigured()) {
+          console.warn(
+            `[HF Bucket] Core KB files are missing and S3 credentials (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) for ${HF_BUCKET_ID} are not set.`
+          );
         }
         ragEngine.ensureLoaded();
       }

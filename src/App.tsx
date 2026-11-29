@@ -90,7 +90,7 @@ export default function App() {
       .then((data) => {
         if (!cancelled) {
           setStats(data);
-          // If B2 hydration on container startup is still in progress, re-fetch stats once
+          // If Hugging Face Bucket hydration on container startup is still in progress, re-fetch stats once
           if (data.legal === 0) {
             statsRetryTimer = window.setTimeout(() => {
               apiFetch<KBStats>('/api/kb/stats')

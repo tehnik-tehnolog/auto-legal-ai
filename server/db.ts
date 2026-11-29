@@ -146,11 +146,25 @@ class DatabaseService {
         targets JSONB DEFAULT '[]'::jsonb,
         attached_filename TEXT,
         attached_chars INTEGER DEFAULT 0,
-        attached_b2_key TEXT,
+        attached_storage_key TEXT,
         fallback_used BOOLEAN DEFAULT FALSE,
         fallback_reason TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
+
+      ALTER TABLE rag_messages ADD COLUMN IF NOT EXISTS attached_storage_key TEXT;
+
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'rag_messages' AND column_name = 'attached_b2_key'
+        ) THEN
+          UPDATE rag_messages
+          SET attached_storage_key = COALESCE(attached_storage_key, attached_b2_key)
+          WHERE attached_storage_key IS NULL AND attached_b2_key IS NOT NULL;
+        END IF;
+      END $$;
 
       CREATE INDEX IF NOT EXISTS idx_rag_messages_chat_id ON rag_messages(chat_id);
 
@@ -452,13 +466,13 @@ class DatabaseService {
         targets: string[];
         attached_filename: string | null;
         attached_chars: number;
-        attached_b2_key: string | null;
+        attached_storage_key: string | null;
         fallback_used: boolean;
         fallback_reason: string | null;
         created_at: string;
       }>(
         `SELECT id, role, content, sources, topics, targets,
-                attached_filename, attached_chars, attached_b2_key,
+                attached_filename, attached_chars, attached_storage_key,
                 fallback_used, fallback_reason,
                 TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI') AS created_at
          FROM rag_messages
@@ -475,7 +489,7 @@ class DatabaseService {
         targets: r.targets || [],
         attached_filename: r.attached_filename,
         attached_chars: r.attached_chars || 0,
-        attached_b2_key: r.attached_b2_key,
+        attached_storage_key: r.attached_storage_key,
         fallback_used: Boolean(r.fallback_used),
         fallback_reason: r.fallback_reason,
         created_at: r.created_at,
@@ -622,7 +636,7 @@ class DatabaseService {
       await pool.query(
         `INSERT INTO rag_messages (
           chat_id, role, content, sources, topics, targets,
-          attached_filename, attached_chars, attached_b2_key,
+          attached_filename, attached_chars, attached_storage_key,
           fallback_used, fallback_reason
         ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, $8, $9, $10, $11)`,
         [
@@ -634,7 +648,7 @@ class DatabaseService {
           JSON.stringify(msg.targets || []),
           msg.attached_filename || null,
           msg.attached_chars || 0,
-          msg.attached_b2_key || null,
+          msg.attached_storage_key || null,
           Boolean(msg.fallback_used),
           msg.fallback_reason || null,
         ]

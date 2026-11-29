@@ -10,19 +10,23 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
-  B2_APPLICATION_KEY,
-  B2_BUCKET_NAME,
-  B2_ENDPOINT,
-  B2_KEY_ID,
-  B2_REGION,
   DATA_DIR,
+  HF_ACCESS_KEY_ID,
+  HF_BUCKET_ID,
+  HF_BUCKET_NAME,
+  HF_REGION,
+  HF_S3_ENDPOINT,
+  HF_SECRET_ACCESS_KEY,
 } from './config';
 
 const KB_SUBDIRS = ['legal', 'pdd', 'court', 'news', 'cars', 'chroma'];
 
-export interface B2SyncStatus {
+export interface HfSyncStatus {
   configured: boolean;
+  bucketId: string;
   bucket: string | null;
+  endpoint: string;
+  region: string;
   dataDir: string;
   prefixUsed: string | null;
   found: number;
@@ -68,12 +72,15 @@ function normalizeKbRelativePath(rawKey: string): string {
   return rel.replace(/^\/+/, '');
 }
 
-class B2StorageService {
+class HfStorageService {
   private client: S3Client | null = null;
   private resolvedBucket: string | null = null;
-  private lastSyncStatus: B2SyncStatus = {
+  private lastSyncStatus: HfSyncStatus = {
     configured: false,
-    bucket: null,
+    bucketId: HF_BUCKET_ID,
+    bucket: HF_BUCKET_NAME || null,
+    endpoint: HF_S3_ENDPOINT,
+    region: HF_REGION,
     dataDir: DATA_DIR,
     prefixUsed: null,
     found: 0,
@@ -85,11 +92,18 @@ class B2StorageService {
   };
 
   isConfigured(): boolean {
-    return Boolean(B2_ENDPOINT && B2_KEY_ID && B2_APPLICATION_KEY);
+    return Boolean(HF_S3_ENDPOINT && HF_ACCESS_KEY_ID && HF_SECRET_ACCESS_KEY);
   }
 
-  getSyncStatus(): B2SyncStatus {
-    return { ...this.lastSyncStatus, configured: this.isConfigured(), dataDir: DATA_DIR };
+  getSyncStatus(): HfSyncStatus {
+    return {
+      ...this.lastSyncStatus,
+      configured: this.isConfigured(),
+      bucketId: HF_BUCKET_ID,
+      endpoint: HF_S3_ENDPOINT,
+      region: HF_REGION,
+      dataDir: DATA_DIR,
+    };
   }
 
   private getClient(): S3Client | null {
@@ -97,11 +111,11 @@ class B2StorageService {
     if (this.client) return this.client;
 
     this.client = new S3Client({
-      endpoint: B2_ENDPOINT,
-      region: B2_REGION || 'eu-central-003',
+      endpoint: HF_S3_ENDPOINT,
+      region: HF_REGION || 'us-east-1',
       credentials: {
-        accessKeyId: B2_KEY_ID,
-        secretAccessKey: B2_APPLICATION_KEY,
+        accessKeyId: HF_ACCESS_KEY_ID,
+        secretAccessKey: HF_SECRET_ACCESS_KEY,
       },
       forcePathStyle: true,
       requestChecksumCalculation: 'WHEN_REQUIRED',
@@ -111,7 +125,7 @@ class B2StorageService {
   }
 
   async getBucketName(): Promise<string | null> {
-    if (B2_BUCKET_NAME) return B2_BUCKET_NAME;
+    if (HF_BUCKET_NAME) return HF_BUCKET_NAME;
     if (this.resolvedBucket) return this.resolvedBucket;
     const client = this.getClient();
     if (!client) return null;
@@ -122,11 +136,11 @@ class B2StorageService {
         this.resolvedBucket = first;
         return first;
       }
-      this.lastSyncStatus.lastError = 'No buckets returned by Backblaze B2 ListBuckets.';
+      this.lastSyncStatus.lastError = 'No buckets returned by Hugging Face S3 ListBuckets.';
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.lastSyncStatus.lastError = `ListBuckets failed (${msg}). Set B2_BUCKET_NAME explicitly for bucket-restricted keys.`;
-      console.warn(`[B2] Unable to list buckets (${msg}). Set B2_BUCKET_NAME explicitly if using a single-bucket key.`);
+      this.lastSyncStatus.lastError = `ListBuckets failed (${msg}). Ensure HF_BUCKET_NAME is set (default: auto-legal-ai).`;
+      console.warn(`[HF Bucket] Unable to list buckets (${msg}).`);
     }
     return null;
   }
@@ -147,7 +161,7 @@ class B2StorageService {
       );
       return objectKey;
     } catch (err) {
-      console.error(`[B2] Failed to upload ${objectKey}:`, err);
+      console.error(`[HF Bucket] Failed to upload ${objectKey}:`, err);
       return null;
     }
   }
@@ -175,7 +189,7 @@ class B2StorageService {
       const cmd = new GetObjectCommand({ Bucket: bucket, Key: objectKey });
       return await getSignedUrl(client, cmd, { expiresIn });
     } catch (err) {
-      console.warn(`[B2] Presigned URL failed for ${objectKey}:`, err);
+      console.warn(`[HF Bucket] Presigned URL failed for ${objectKey}:`, err);
       return null;
     }
   }
@@ -203,13 +217,16 @@ class B2StorageService {
     return items;
   }
 
-  async syncKbFromB2(
+  async syncKbFromHf(
     targetDir = DATA_DIR
   ): Promise<{ configured: boolean; downloaded: number; skipped: number; errors: number }> {
     const summary = { configured: this.isConfigured(), downloaded: 0, skipped: 0, errors: 0 };
     this.lastSyncStatus = {
       configured: this.isConfigured(),
-      bucket: B2_BUCKET_NAME || this.resolvedBucket,
+      bucketId: HF_BUCKET_ID,
+      bucket: HF_BUCKET_NAME || this.resolvedBucket,
+      endpoint: HF_S3_ENDPOINT,
+      region: HF_REGION,
       dataDir: targetDir,
       prefixUsed: null,
       found: 0,
@@ -221,7 +238,8 @@ class B2StorageService {
     };
 
     if (!this.isConfigured()) {
-      this.lastSyncStatus.lastError = 'Backblaze B2 credentials are not configured.';
+      this.lastSyncStatus.lastError =
+        'Hugging Face Bucket S3 credentials are not configured (set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY).';
       return summary;
     }
 
@@ -235,13 +253,24 @@ class B2StorageService {
 
     this.lastSyncStatus.bucket = bucket;
     console.log(
-      `[B2] Syncing KB into "${targetDir}" from bucket "${bucket}" (endpoint=${B2_ENDPOINT}, region=${B2_REGION})...`
+      `[HF Bucket] Syncing KB into "${targetDir}" from ${HF_BUCKET_ID} (bucket="${bucket}", endpoint=${HF_S3_ENDPOINT}, region=${HF_REGION})...`
     );
 
     try {
-      // Support multiple bucket layouts: kb/<sub/...>, data/<sub/...>, or root <sub/...>
-      let objects: _Object[] = await this.listObjectsByPrefix(client, bucket, 'kb/');
-      let prefixUsed = 'kb/';
+      // Support bucket root layout (from `hf sync ./data hf://buckets/ML-Khan/auto-legal-ai`) first,
+      // then fall back to `data/` or `kb/` prefixes.
+      let objects: _Object[] = [];
+      let prefixUsed = 'root';
+
+      const rootObjects: _Object[] = [];
+      for (const sub of KB_SUBDIRS) {
+        const subObjs = await this.listObjectsByPrefix(client, bucket, `${sub}/`);
+        rootObjects.push(...subObjs);
+      }
+      if (rootObjects.length > 0) {
+        objects = rootObjects;
+        prefixUsed = 'root';
+      }
 
       if (objects.length === 0) {
         const dataObjects = await this.listObjectsByPrefix(client, bucket, 'data/');
@@ -252,14 +281,10 @@ class B2StorageService {
       }
 
       if (objects.length === 0) {
-        const rootObjects: _Object[] = [];
-        for (const sub of KB_SUBDIRS) {
-          const subObjs = await this.listObjectsByPrefix(client, bucket, `${sub}/`);
-          rootObjects.push(...subObjs);
-        }
-        if (rootObjects.length > 0) {
-          objects = rootObjects;
-          prefixUsed = 'root';
+        const kbObjects = await this.listObjectsByPrefix(client, bucket, 'kb/');
+        if (kbObjects.length > 0) {
+          objects = kbObjects;
+          prefixUsed = 'kb/';
         }
       }
 
@@ -267,8 +292,8 @@ class B2StorageService {
       this.lastSyncStatus.found = objects.length;
 
       if (objects.length === 0) {
-        const msg = `No KB objects found in bucket "${bucket}" under prefixes "kb/", "data/", or root (${KB_SUBDIRS.join(', ')}).`;
-        console.warn(`[B2] ${msg}`);
+        const msg = `No KB objects found in bucket "${bucket}" under root (${KB_SUBDIRS.join(', ')}), "data/", or "kb/".`;
+        console.warn(`[HF Bucket] ${msg}`);
         this.lastSyncStatus.lastError = msg;
         return summary;
       }
@@ -305,7 +330,7 @@ class B2StorageService {
           summary.errors += 1;
           const msg = fileErr instanceof Error ? fileErr.message : String(fileErr);
           this.lastSyncStatus.lastError = `Failed downloading ${key}: ${msg}`;
-          console.error(`[B2] Failed downloading ${key} -> ${localPath}:`, fileErr);
+          console.error(`[HF Bucket] Failed downloading ${key} -> ${localPath}:`, fileErr);
         }
       }
 
@@ -313,19 +338,19 @@ class B2StorageService {
       this.lastSyncStatus.skipped = summary.skipped;
       this.lastSyncStatus.errors = summary.errors;
       console.log(
-        `[B2] Sync complete (prefix="${prefixUsed}", found=${objects.length}, downloaded=${summary.downloaded}, skipped=${summary.skipped}, errors=${summary.errors}).`
+        `[HF Bucket] Sync complete (prefix="${prefixUsed}", found=${objects.length}, downloaded=${summary.downloaded}, skipped=${summary.skipped}, errors=${summary.errors}).`
       );
     } catch (err) {
       summary.errors += 1;
       const msg = err instanceof Error ? err.message : String(err);
       this.lastSyncStatus.errors = summary.errors;
       this.lastSyncStatus.lastError = msg;
-      console.error('[B2] KB sync failed:', err);
+      console.error('[HF Bucket] KB sync failed:', err);
     }
     return summary;
   }
 
-  async uploadKbToB2(
+  async uploadKbToHf(
     sourceDir = DATA_DIR
   ): Promise<{ configured: boolean; uploaded: number; skipped: number; errors: number }> {
     const summary = { configured: this.isConfigured(), uploaded: 0, skipped: 0, errors: 0 };
@@ -335,27 +360,28 @@ class B2StorageService {
     const bucket = await this.getBucketName();
     if (!client || !bucket) return summary;
 
-    // Fetch existing sizes in kb/ to avoid redundant uploads
+    // Fetch existing sizes under root KB subdirectories to match `hf sync ./data hf://buckets/ML-Khan/auto-legal-ai`
     const remoteSizes = new Map<string, number>();
     try {
-      const existing = await this.listObjectsByPrefix(client, bucket, 'kb/');
-      for (const obj of existing) {
-        if (obj.Key && typeof obj.Size === 'number') {
-          remoteSizes.set(obj.Key, obj.Size);
+      for (const sub of KB_SUBDIRS) {
+        const existing = await this.listObjectsByPrefix(client, bucket, `${sub}/`);
+        for (const obj of existing) {
+          if (obj.Key && typeof obj.Size === 'number') {
+            remoteSizes.set(obj.Key, obj.Size);
+          }
         }
       }
     } catch (err) {
-      console.warn('[B2] Unable to inspect remote kb/ objects:', err);
+      console.warn('[HF Bucket] Unable to inspect remote KB objects:', err);
     }
 
     for (const sub of KB_SUBDIRS) {
       const subDir = path.join(sourceDir, sub);
       const files = collectFilesRecursively(subDir);
       for (const filePath of files) {
-        const rel = path.relative(sourceDir, filePath).split(path.sep).join('/');
-        const b2Key = `kb/${rel}`;
+        const relKey = path.relative(sourceDir, filePath).split(path.sep).join('/');
         const stat = fs.statSync(filePath);
-        if (remoteSizes.get(b2Key) === stat.size) {
+        if (remoteSizes.get(relKey) === stat.size) {
           summary.skipped += 1;
           continue;
         }
@@ -364,15 +390,15 @@ class B2StorageService {
           await client.send(
             new PutObjectCommand({
               Bucket: bucket,
-              Key: b2Key,
+              Key: relKey,
               Body: data,
               ContentType: guessContentType(filePath),
             })
           );
           summary.uploaded += 1;
-          console.log(`[B2] Uploaded ${b2Key} (${stat.size} bytes)`);
+          console.log(`[HF Bucket] Uploaded ${relKey} (${stat.size} bytes)`);
         } catch (err) {
-          console.error(`[B2] Failed to upload ${b2Key}:`, err);
+          console.error(`[HF Bucket] Failed to upload ${relKey}:`, err);
           summary.errors += 1;
         }
       }
@@ -382,4 +408,4 @@ class B2StorageService {
   }
 }
 
-export const b2Storage = new B2StorageService();
+export const hfStorage = new HfStorageService();

@@ -145,25 +145,32 @@ SUPABASE_USER = _sys_user
 SUPABASE_PASSWORD = (os.getenv("PASSWORD") or os.getenv("SUPABASE_PASSWORD") or os.getenv("PGPASSWORD") or "").strip()
 SUPABASE_DBNAME = (os.getenv("DB_NAME") or os.getenv("SUPABASE_DB") or os.getenv("PGDATABASE") or "postgres").strip()
 
-# --- BACKBLAZE B2 STORAGE (S3-COMPATIBLE) ---
-B2_ENDPOINT = _normalize_endpoint(os.getenv("B2_ENDPOINT", ""))
-B2_KEY_ID = (os.getenv("B2_KEY_ID") or os.getenv("AWS_ACCESS_KEY_ID") or "").strip()
-B2_APPLICATION_KEY = (
-    os.getenv("B2_APPLICATION_KEY")
-    or os.getenv("B2_SECRET_KEY")
-    or os.getenv("AWS_SECRET_ACCESS_KEY")
+# --- HUGGING FACE BUCKET STORAGE (S3-COMPATIBLE: ML-Khan/auto-legal-ai) ---
+HF_BUCKET_ID = (os.getenv("HF_BUCKET_ID") or "ML-Khan/auto-legal-ai").strip()
+HF_S3_ENDPOINT = _normalize_endpoint(os.getenv("HF_S3_ENDPOINT") or "https://ml-khan.s3.hf.co")
+HF_ACCESS_KEY_ID = (
+    os.getenv("AWS_ACCESS_KEY_ID")
+    or os.getenv("HF_ACCESS_KEY_ID")
+    or os.getenv("HF_S3_ACCESS_KEY_ID")
     or ""
 ).strip()
-_endpoint_region_match = re.search(r"s3\.([a-z0-9-]+)\.backblazeb2\.com", B2_ENDPOINT, re.IGNORECASE)
-B2_REGION = (
-    os.getenv("B2_REGION")
-    or (_endpoint_region_match.group(1) if _endpoint_region_match else "")
-    or "eu-central-003"
-).strip()
-B2_BUCKET_NAME = (
-    os.getenv("B2_BUCKET_NAME")
-    or os.getenv("B2_BUCKET")
-    or os.getenv("BACKBLAZE_BUCKET_NAME")
-    or os.getenv("BACKBLAZE_BUCKET")
+HF_SECRET_ACCESS_KEY = (
+    os.getenv("AWS_SECRET_ACCESS_KEY")
+    or os.getenv("HF_SECRET_ACCESS_KEY")
+    or os.getenv("HF_S3_SECRET_ACCESS_KEY")
     or ""
 ).strip()
+HF_REGION = (
+    os.getenv("HF_REGION")
+    or os.getenv("AWS_REGION")
+    or os.getenv("AWS_DEFAULT_REGION")
+    or "us-east-1"
+).strip()
+HF_BUCKET_NAME = (
+    os.getenv("HF_BUCKET_NAME")
+    or os.getenv("HF_BUCKET")
+    or os.getenv("HF_S3_BUCKET")
+    or "auto-legal-ai"
+).strip()
+HF_AUTO_SYNC = os.getenv("HF_AUTO_SYNC", "false").lower() == "true"
+

@@ -162,29 +162,35 @@ export const SUPABASE_DBNAME = (
   'postgres'
 ).trim();
 
-// Backblaze B2 S3-compatible storage
-export const B2_ENDPOINT = normalizeEndpoint(process.env.B2_ENDPOINT || '');
-export const B2_KEY_ID = (process.env.B2_KEY_ID || process.env.AWS_ACCESS_KEY_ID || '').trim();
-export const B2_APPLICATION_KEY = (
-  process.env.B2_APPLICATION_KEY ||
-  process.env.B2_SECRET_KEY ||
+// Hugging Face Bucket (S3-compatible storage: ML-Khan/auto-legal-ai)
+export const HF_BUCKET_ID = (process.env.HF_BUCKET_ID || 'ML-Khan/auto-legal-ai').trim();
+export const HF_S3_ENDPOINT = normalizeEndpoint(
+  process.env.HF_S3_ENDPOINT || 'https://ml-khan.s3.hf.co'
+);
+export const HF_ACCESS_KEY_ID = (
+  process.env.AWS_ACCESS_KEY_ID ||
+  process.env.HF_ACCESS_KEY_ID ||
+  process.env.HF_S3_ACCESS_KEY_ID ||
+  ''
+).trim();
+export const HF_SECRET_ACCESS_KEY = (
   process.env.AWS_SECRET_ACCESS_KEY ||
+  process.env.HF_SECRET_ACCESS_KEY ||
+  process.env.HF_S3_SECRET_ACCESS_KEY ||
   ''
 ).trim();
-
-const endpointRegionMatch = B2_ENDPOINT.match(/s3\.([a-z0-9-]+)\.backblazeb2\.com/i);
-export const B2_REGION = (
-  process.env.B2_REGION ||
-  endpointRegionMatch?.[1] ||
-  'eu-central-003'
+export const HF_REGION = (
+  process.env.HF_REGION ||
+  process.env.AWS_REGION ||
+  process.env.AWS_DEFAULT_REGION ||
+  'us-east-1'
 ).trim();
-
-export const B2_BUCKET_NAME = (
-  process.env.B2_BUCKET_NAME ||
-  process.env.B2_BUCKET ||
-  process.env.BACKBLAZE_BUCKET_NAME ||
-  process.env.BACKBLAZE_BUCKET ||
-  ''
+export const HF_BUCKET_NAME = (
+  process.env.HF_BUCKET_NAME ||
+  process.env.HF_BUCKET ||
+  process.env.HF_S3_BUCKET ||
+  'auto-legal-ai'
 ).trim();
+export const HF_AUTO_SYNC = process.env.HF_AUTO_SYNC === 'true';
 
 export const SERVER_PORT = Number(process.env.PORT || 3000);

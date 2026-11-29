@@ -6,6 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
-# База знаний data/ (~100 МБ) хранится в бакете Backblaze B2 (префикс kb/) и подтягивается при запуске
+# Knowledge base data/ is stored in Hugging Face Bucket ML-Khan/auto-legal-ai and synced on startup
 data/
 logs/
