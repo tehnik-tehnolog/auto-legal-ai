@@ -16,7 +16,9 @@ import type { ChatMessage, ChatMeta, UserProfileMeta } from './types';
 interface LocalProfileFile {
   user_id: string;
   email: string;
+  username?: string;
   user_name: string;
+  password_hash?: string;
   active_chat_id: string | null;
   chats: Array<ChatMeta & { messages: ChatMessage[] }>;
 }
@@ -41,6 +43,43 @@ export function buildInitialChat(title = 'Новый чат'): ChatMeta & { mess
 
 function hashDeviceToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  try {
+    const actual = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+const DUMMY_PASSWORD_HASH = `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`;
+
+export class AuthError extends Error {
+  code: 'EMAIL_EXISTS' | 'USERNAME_EXISTS' | 'INVALID_CREDENTIALS' | 'PASSWORD_NOT_SET';
+  status: number;
+
+  constructor(
+    code: 'EMAIL_EXISTS' | 'USERNAME_EXISTS' | 'INVALID_CREDENTIALS' | 'PASSWORD_NOT_SET',
+    message: string,
+    status: number
+  ) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
 }
 
 class DatabaseService {
@@ -120,10 +159,19 @@ class DatabaseService {
       CREATE TABLE IF NOT EXISTS rag_users (
         email TEXT PRIMARY KEY,
         name TEXT NOT NULL,
+        username TEXT,
+        password_hash TEXT,
         active_chat_id TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         last_login_at TIMESTAMPTZ DEFAULT NOW()
       );
+
+      ALTER TABLE rag_users ADD COLUMN IF NOT EXISTS username TEXT;
+      ALTER TABLE rag_users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_rag_users_username_lower
+        ON rag_users (LOWER(username))
+        WHERE username IS NOT NULL AND username <> '';
 
       CREATE TABLE IF NOT EXISTS rag_chats (
         chat_id TEXT PRIMARY KEY,
@@ -254,7 +302,242 @@ class DatabaseService {
     fs.writeFileSync(this.devicesFile, JSON.stringify(map, null, 2), 'utf-8');
   }
 
+  private findAllLocalProfiles(): LocalProfileFile[] {
+    if (!fs.existsSync(CHATS_DIR)) return [];
+    const profiles: LocalProfileFile[] = [];
+    for (const entry of fs.readdirSync(CHATS_DIR)) {
+      if (!entry.endsWith('.json') || entry === '_devices.json') continue;
+      try {
+        const parsed = JSON.parse(
+          fs.readFileSync(path.join(CHATS_DIR, entry), 'utf-8')
+        ) as LocalProfileFile;
+        if (parsed && parsed.email) {
+          profiles.push(parsed);
+        }
+      } catch {
+        // ignore corrupted profile file
+      }
+    }
+    return profiles;
+  }
+
   // --- Public Methods ---
+  async registerWithPassword(
+    username: string,
+    email: string,
+    password: string
+  ): Promise<{ profile: UserProfileMeta; messages: ChatMessage[]; deviceToken: string }> {
+    const cleanUsername = username.trim();
+    const normEmail = email.trim().toLowerCase();
+    const passwordHash = hashPassword(password);
+    const deviceToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashDeviceToken(deviceToken);
+
+    if (await this.initSchema()) {
+      const pool = this.getPool()!;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existing = await client.query<{ email: string; username: string | null }>(
+          'SELECT email, username FROM rag_users WHERE LOWER(email) = $1 OR LOWER(username) = $2 LIMIT 1',
+          [normEmail, cleanUsername.toLowerCase()]
+        );
+        if (existing.rows.length > 0) {
+          const row = existing.rows[0];
+          if (row.email.toLowerCase() === normEmail) {
+            throw new AuthError(
+              'EMAIL_EXISTS',
+              'Пользователь с таким Email уже зарегистрирован. Перейдите во вкладку «Войти».',
+              409
+            );
+          }
+          throw new AuthError(
+            'USERNAME_EXISTS',
+            'Это имя пользователя уже занято. Пожалуйста, выберите другое.',
+            409
+          );
+        }
+
+        const initChat = buildInitialChat();
+        await client.query(
+          'INSERT INTO rag_users (email, name, username, password_hash, active_chat_id) VALUES ($1, $2, $3, $4, $5)',
+          [normEmail, cleanUsername, cleanUsername, passwordHash, initChat.chat_id]
+        );
+        await client.query(
+          'INSERT INTO rag_chats (chat_id, user_email, title, pinned) VALUES ($1, $2, $3, FALSE)',
+          [initChat.chat_id, normEmail, initChat.title]
+        );
+        await client.query(
+          'INSERT INTO rag_devices (token_hash, user_email) VALUES ($1, $2) ON CONFLICT (token_hash) DO NOTHING',
+          [tokenHash, normEmail]
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      const meta = await this.getProfileMeta(normEmail, cleanUsername);
+      const activeId = meta.active_chat_id || meta.chats[0]?.chat_id || '';
+      const messages = activeId ? await this.getChatMessages(normEmail, activeId) : [];
+      return { profile: meta, messages, deviceToken };
+    }
+
+    // Local JSON fallback
+    const allLocal = this.findAllLocalProfiles();
+    for (const existing of allLocal) {
+      if (existing.email.toLowerCase() === normEmail) {
+        throw new AuthError(
+          'EMAIL_EXISTS',
+          'Пользователь с таким Email уже зарегистрирован. Перейдите во вкладку «Войти».',
+          409
+        );
+      }
+      if (
+        existing.username &&
+        existing.username.trim().toLowerCase() === cleanUsername.toLowerCase()
+      ) {
+        throw new AuthError(
+          'USERNAME_EXISTS',
+          'Это имя пользователя уже занято. Пожалуйста, выберите другое.',
+          409
+        );
+      }
+    }
+
+    const initChat = buildInitialChat();
+    const created: LocalProfileFile = {
+      user_id: normEmail,
+      email: normEmail,
+      username: cleanUsername,
+      user_name: cleanUsername,
+      password_hash: passwordHash,
+      active_chat_id: initChat.chat_id,
+      chats: [initChat],
+    };
+    this.writeLocalProfile(created);
+
+    const devMap = this.readLocalDevices();
+    devMap[tokenHash] = normEmail;
+    this.writeLocalDevices(devMap);
+
+    return {
+      profile: this.toMeta(created),
+      messages: [],
+      deviceToken,
+    };
+  }
+
+  async loginWithPassword(
+    identifier: string,
+    password: string
+  ): Promise<{ profile: UserProfileMeta; messages: ChatMessage[]; deviceToken: string }> {
+    const cleanIdent = identifier.trim().toLowerCase();
+    const deviceToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashDeviceToken(deviceToken);
+
+    if (await this.initSchema()) {
+      const pool = this.getPool()!;
+      const userRes = await pool.query<{
+        email: string;
+        name: string;
+        username: string | null;
+        password_hash: string | null;
+      }>(
+        'SELECT email, name, username, password_hash FROM rag_users WHERE LOWER(email) = $1 OR LOWER(username) = $1 LIMIT 1',
+        [cleanIdent]
+      );
+
+      if (userRes.rows.length === 0) {
+        verifyPassword(password, DUMMY_PASSWORD_HASH);
+        throw new AuthError(
+          'INVALID_CREDENTIALS',
+          'Неверное имя пользователя/Email или пароль.',
+          401
+        );
+      }
+
+      const user = userRes.rows[0];
+      if (!user.password_hash) {
+        verifyPassword(password, DUMMY_PASSWORD_HASH);
+        throw new AuthError(
+          'PASSWORD_NOT_SET',
+          'Для этого профиля не задан пароль. Создайте новый аккаунт во вкладке «Зарегистрироваться».',
+          401
+        );
+      }
+
+      if (!verifyPassword(password, user.password_hash)) {
+        throw new AuthError(
+          'INVALID_CREDENTIALS',
+          'Неверное имя пользователя/Email или пароль.',
+          401
+        );
+      }
+
+      await pool.query('UPDATE rag_users SET last_login_at = NOW() WHERE email = $1', [user.email]);
+      await pool.query(
+        'INSERT INTO rag_devices (token_hash, user_email) VALUES ($1, $2) ON CONFLICT (token_hash) DO NOTHING',
+        [tokenHash, user.email]
+      );
+
+      const meta = await this.getProfileMeta(user.email, user.username || user.name);
+      const activeId = meta.active_chat_id || meta.chats[0]?.chat_id || '';
+      const messages = activeId ? await this.getChatMessages(user.email, activeId) : [];
+      return { profile: meta, messages, deviceToken };
+    }
+
+    // Local JSON fallback
+    const allLocal = this.findAllLocalProfiles();
+    const matched = allLocal.find(
+      (p) =>
+        p.email.toLowerCase() === cleanIdent ||
+        (p.username && p.username.trim().toLowerCase() === cleanIdent) ||
+        (!p.username && p.user_name.trim().toLowerCase() === cleanIdent)
+    );
+
+    if (!matched) {
+      verifyPassword(password, DUMMY_PASSWORD_HASH);
+      throw new AuthError(
+        'INVALID_CREDENTIALS',
+        'Неверное имя пользователя/Email или пароль.',
+        401
+      );
+    }
+
+    if (!matched.password_hash) {
+      verifyPassword(password, DUMMY_PASSWORD_HASH);
+      throw new AuthError(
+        'PASSWORD_NOT_SET',
+        'Для этого профиля не задан пароль. Создайте новый аккаунт во вкладке «Зарегистрироваться».',
+        401
+      );
+    }
+
+    if (!verifyPassword(password, matched.password_hash)) {
+      throw new AuthError(
+        'INVALID_CREDENTIALS',
+        'Неверное имя пользователя/Email или пароль.',
+        401
+      );
+    }
+
+    const devMap = this.readLocalDevices();
+    devMap[tokenHash] = matched.email;
+    this.writeLocalDevices(devMap);
+
+    const meta = this.toMeta(matched);
+    const activeChat =
+      matched.chats.find((c) => c.chat_id === meta.active_chat_id) || matched.chats[0];
+    return {
+      profile: meta,
+      messages: activeChat ? activeChat.messages : [],
+      deviceToken,
+    };
+  }
+
   async registerOrLogin(
     email: string,
     name: string

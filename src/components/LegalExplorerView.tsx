@@ -117,7 +117,7 @@ export const LegalExplorerView: React.FC<LegalExplorerViewProps> = ({
         </button>
       )}
 
-      <article className="bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl p-6 lg:p-8 space-y-5">
+      <article className="bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl p-4 sm:p-6 lg:p-8 space-y-5">
         <header className="space-y-2 pb-5 border-b border-[#E2E8F0] dark:border-[#1E293B]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-500 dark:text-slate-400">
@@ -171,12 +171,12 @@ export const LegalExplorerView: React.FC<LegalExplorerViewProps> = ({
 
   return (
     <div className="flex-1 min-w-0 h-full flex flex-col bg-[#F8FAFC] dark:bg-[#0B0F17]">
-      <header className="h-14 px-4 lg:px-6 flex items-center justify-between gap-4 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="h-14 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-3 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileSidebar}
-            className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
             aria-label="Открыть меню"
           >
             <Menu className="w-5 h-5" />
@@ -186,12 +186,12 @@ export const LegalExplorerView: React.FC<LegalExplorerViewProps> = ({
             Нормативно-правовая база
           </h1>
         </div>
-        <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+        <span className="hidden sm:inline text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
           ГК · НК · КоАП · Лизинг
         </span>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-6">
+      <div className="flex-1 overflow-y-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">
         <div className="max-w-5xl mx-auto space-y-5">
           {/* Filters */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl p-4">
@@ -206,7 +206,7 @@ export const LegalExplorerView: React.FC<LegalExplorerViewProps> = ({
                   setSelectedCode(e.target.value);
                   setSelectedCategory('Все категории');
                 }}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                className="w-full min-h-[40px] px-3 py-2 text-base sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
               >
                 <option value="Все акты">Все акты</option>
                 {codes.map((c) => (
@@ -227,7 +227,7 @@ export const LegalExplorerView: React.FC<LegalExplorerViewProps> = ({
                   onSelectDoc(null);
                   setSelectedCategory(e.target.value);
                 }}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
+                className="w-full min-h-[40px] px-3 py-2 text-base sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600"
               >
                 <option value="Все категории">Все категории</option>
                 {categories.map((cat) => (
@@ -252,7 +252,7 @@ export const LegalExplorerView: React.FC<LegalExplorerViewProps> = ({
                     setSearchQuery(e.target.value);
                   }}
                   placeholder="Например: 615, лизинг, выкуп, налог..."
-                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                  className="w-full min-h-[40px] pl-8 pr-3 py-2 text-base sm:text-xs rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
                 />
               </div>
             </div>

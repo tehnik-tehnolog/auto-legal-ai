@@ -96,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() => (isRenaming ? setRenamingId(null) : startRename(chat))}
             title="Переименовать чат"
             aria-label="Переименовать чат"
-            className="p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-slate-200/80 dark:hover:bg-slate-700/70 transition-opacity cursor-pointer shrink-0"
+            className="p-1.5 rounded lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 hover:bg-slate-200/80 dark:hover:bg-slate-700/70 transition-opacity cursor-pointer shrink-0"
           >
             <UiIcon name="rename" theme={theme} size={14} />
           </button>
@@ -107,7 +107,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => onDeleteChat(chat.chat_id)}
               title="Удалить чат"
               aria-label="Удалить чат"
-              className="p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/40 transition-opacity cursor-pointer shrink-0"
+              className="p-1.5 rounded lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/40 transition-opacity cursor-pointer shrink-0"
             >
               <UiIcon name="remove" theme={theme} size={14} />
             </button>
@@ -160,7 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const sidebarContent = (
-    <aside className="w-[280px] h-full flex flex-col bg-white dark:bg-[#111827] border-r border-[#E2E8F0] dark:border-[#1E293B] select-none">
+    <aside className="w-[min(280px,85vw)] lg:w-[280px] h-full flex flex-col bg-white dark:bg-[#111827] border-r border-[#E2E8F0] dark:border-[#1E293B] select-none">
       {/* User profile */}
       <div className="p-4 border-b border-[#E2E8F0] dark:border-[#1E293B]">
         <div className="flex items-start justify-between gap-2">

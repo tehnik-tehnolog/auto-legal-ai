@@ -71,7 +71,8 @@ export const SourceInspector: React.FC<SourceInspectorProps> = ({
           type="button"
           onClick={onClose}
           title="Скрыть панель источников"
-          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          aria-label="Скрыть панель источников"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -237,7 +238,7 @@ export const SourceInspector: React.FC<SourceInspectorProps> = ({
 
       <div className="fixed inset-0 z-40 xl:hidden flex justify-end">
         <div className="fixed inset-0 bg-slate-950/40" onClick={onClose} />
-        <div className="relative z-10 w-full max-w-sm h-full">{panelBody}</div>
+        <div className="relative z-10 w-full max-w-[92vw] sm:max-w-sm h-full">{panelBody}</div>
       </div>
     </>
   );

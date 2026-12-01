@@ -62,11 +62,28 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeJob?.status]);
+
+  useEffect(() => {
+    const syncTextareaHeight = () => {
+      const el = textareaRef.current;
+      if (!el) return;
+      const maxHeight = Math.max(240, Math.round(window.innerHeight * 0.45));
+      el.style.height = 'auto';
+      const nextHeight = Math.min(el.scrollHeight, maxHeight);
+      el.style.height = `${nextHeight}px`;
+      el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    };
+
+    syncTextareaHeight();
+    window.addEventListener('resize', syncTextareaHeight);
+    return () => window.removeEventListener('resize', syncTextareaHeight);
+  }, [prompt]);
 
   const handleSubmit = async (customPrompt?: string) => {
     const text = (customPrompt ?? prompt).trim();
@@ -120,12 +137,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   return (
     <div className="flex-1 min-w-0 h-full flex flex-col bg-[#F8FAFC] dark:bg-[#0B0F17]">
       {/* Top Bar */}
-      <header className="h-14 px-4 lg:px-6 flex items-center justify-between gap-4 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="h-14 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-3 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1E293B] shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileSidebar}
-            className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
             aria-label="Открыть меню"
           >
             <Menu className="w-5 h-5" />
@@ -138,7 +155,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <button
           type="button"
           onClick={onToggleInspector}
-          className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center gap-2 px-3 min-h-[38px] text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             inspectorOpen
               ? 'border-[#1E3A8A]/30 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40 text-[#1E3A8A] dark:text-blue-300'
               : 'border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -155,7 +172,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </header>
 
       {/* Scrollable Chat Messages */}
-      <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-6">
+      <div className="flex-1 overflow-y-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">
         <div className="max-w-3xl mx-auto space-y-6">
           {messages.length === 0 ? (
             <div className="space-y-6 pt-4">
@@ -229,11 +246,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               return (
                 <div key={msg.id || idx} className="flex justify-start">
-                  <div className="w-full bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl px-5 py-4 space-y-3">
-                    {msg.topics && msg.topics.length > 0 && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
-                      </div>
-                    )}
+                  <div className="w-full bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#1E293B] rounded-xl px-4 sm:px-5 py-4 space-y-3">
 
                     {msg.fallback_used && (
                       <div className="px-3 py-2 text-xs rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200">
@@ -309,7 +322,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </div>
 
       {/* Bottom Composer */}
-      <div className="bg-white dark:bg-[#111827] border-t border-[#E2E8F0] dark:border-[#1E293B] px-4 lg:px-8 py-3 shrink-0">
+      <div className="bg-white dark:bg-[#111827] border-t border-[#E2E8F0] dark:border-[#1E293B] px-3 sm:px-4 lg:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
         <div className="max-w-3xl mx-auto space-y-2">
           {sendError && (
             <div className="px-3 py-2 text-xs rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300">
@@ -334,7 +347,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   setAttachedFile(null);
                   if (fileInputRef.current) fileInputRef.current.value = '';
                 }}
-                className="p-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
                 title="Убрать файл"
               >
                 <X className="w-4 h-4" />
@@ -355,6 +368,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             />
 
             <textarea
+              ref={textareaRef}
               rows={1}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -365,7 +379,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 }
               }}
               placeholder="Задайте свой правовой вопрос..."
-              className="flex-1 min-w-0 resize-none px-3.5 py-2.5 text-sm rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/25 focus:border-blue-600 dark:focus:border-blue-500 max-h-40 overflow-y-auto"
+              className="flex-1 min-w-0 min-h-[44px] resize-none overflow-hidden px-3.5 py-2.5 text-base sm:text-sm leading-relaxed rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/25 focus:border-blue-600 dark:focus:border-blue-500"
             />
 
             <button
@@ -373,7 +387,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onClick={() => fileInputRef.current?.click()}
               title="Прикрепить документ (PDF, DOCX, TXT)"
               aria-label="Прикрепить документ"
-              className="h-[42px] w-[42px] flex items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              className="h-[44px] w-[44px] flex items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             >
               <UiIcon name="add_file" theme={theme} size={18} />
             </button>
@@ -384,7 +398,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               disabled={!prompt.trim() || sending}
               title="Отправить вопрос"
               aria-label="Отправить вопрос"
-              className="h-[42px] px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] text-white text-sm font-semibold disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="h-[44px] px-3.5 sm:px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] text-white text-sm font-semibold disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <SendHorizontal className="w-4 h-4" />
               <span className="hidden sm:inline">Отправить</span>

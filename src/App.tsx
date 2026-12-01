@@ -34,7 +34,9 @@ export default function App() {
   const [activePddId, setActivePddId] = useState<string | null>(null);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : false
+  );
   const [inspectedMsgIndex, setInspectedMsgIndex] = useState<number | null>(null);
   const [activeJob, setActiveJob] = useState<ActiveJobState | null>(null);
 
@@ -282,6 +284,10 @@ export default function App() {
   const openLegalDoc = (docId: string | null) => {
     setActiveLegalDocId(docId);
     setActiveNav('legal');
+    setMobileSidebarOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+      setInspectorOpen(false);
+    }
     const url = new URL(window.location.href);
     url.searchParams.delete('pdd');
     if (docId) {
@@ -295,6 +301,10 @@ export default function App() {
   const openPddDoc = (pddId: string) => {
     setActivePddId(pddId);
     setActiveNav('pdd');
+    setMobileSidebarOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+      setInspectorOpen(false);
+    }
     const url = new URL(window.location.href);
     url.searchParams.delete('doc');
     url.searchParams.set('pdd', pddId);
@@ -303,7 +313,7 @@ export default function App() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-500 dark:text-slate-400 text-sm">
+      <div className="min-h-dvh flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-500 dark:text-slate-400 text-sm">
         Восстановление сессии...
       </div>
     );
@@ -317,6 +327,11 @@ export default function App() {
         onAuthenticated={(prof, msgs) => {
           setProfile(prof);
           setMessages(msgs);
+          setActiveNav('chat');
+          setMobileSidebarOpen(false);
+          if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+            setInspectorOpen(false);
+          }
         }}
       />
     );
@@ -334,7 +349,7 @@ export default function App() {
     activeJob && activeJob.chatId === profile.active_chat_id ? activeJob : null;
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-[#F8FAFC] dark:bg-[#0B0F17] text-[#0F172A] dark:text-[#F1F5F9]">
+    <div className="h-dvh w-full overflow-hidden flex bg-[#F8FAFC] dark:bg-[#0B0F17] text-[#0F172A] dark:text-[#F1F5F9]">
       <Sidebar
         theme={theme}
         onToggleTheme={toggleTheme}

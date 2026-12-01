@@ -14,7 +14,7 @@ import {
   SERVER_PORT,
   UI_DIR,
 } from './server/config';
-import { dbService } from './server/db';
+import { AuthError, dbService } from './server/db';
 import { extractTextFromFile } from './server/fileExtractor';
 import { ragEngine } from './server/ragEngine';
 import type { ChatMessage, RAGSourceItem } from './server/types';
@@ -130,22 +130,27 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Register or login with Name + Email
-  app.post('/api/auth/login', async (req: Request, res: Response) => {
+  // Register new user with Username + Email + Password
+  app.post('/api/auth/register', async (req: Request, res: Response) => {
     try {
+      const username = String(req.body?.username || '').trim();
       const email = String(req.body?.email || '').trim().toLowerCase();
-      const name = String(req.body?.name || '').trim();
+      const password = String(req.body?.password || '');
 
+      if (username.length < 2 || username.length > 64) {
+        res.status(400).json({ error: 'Имя пользователя должно содержать от 2 до 64 символов.' });
+        return;
+      }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
         res.status(400).json({ error: 'Пожалуйста, введите корректный адрес электронной почты.' });
         return;
       }
-      if (!name) {
-        res.status(400).json({ error: 'Пожалуйста, введите ваше имя.' });
+      if (password.length < 6 || password.length > 128) {
+        res.status(400).json({ error: 'Пароль должен содержать от 6 до 128 символов.' });
         return;
       }
 
-      const data = await dbService.registerOrLogin(email, name);
+      const data = await dbService.registerWithPassword(username, email, password);
       const hydrated = await hydrateAttachmentUrls(data.messages);
       res.json({
         authenticated: true,
@@ -154,6 +159,43 @@ async function startServer(): Promise<void> {
         deviceToken: data.deviceToken,
       });
     } catch (err) {
+      if (err instanceof AuthError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      console.error('[API] /api/auth/register error:', err);
+      res.status(500).json({ error: 'Не удалось завершить регистрацию. Попробуйте ещё раз.' });
+    }
+  });
+
+  // Sign in with Username or Email + Password
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    try {
+      const identifier = String(req.body?.identifier || req.body?.email || '').trim();
+      const password = String(req.body?.password || '');
+
+      if (!identifier) {
+        res.status(400).json({ error: 'Введите имя пользователя или Email.' });
+        return;
+      }
+      if (!password) {
+        res.status(400).json({ error: 'Введите пароль.' });
+        return;
+      }
+
+      const data = await dbService.loginWithPassword(identifier, password);
+      const hydrated = await hydrateAttachmentUrls(data.messages);
+      res.json({
+        authenticated: true,
+        profile: data.profile,
+        messages: hydrated,
+        deviceToken: data.deviceToken,
+      });
+    } catch (err) {
+      if (err instanceof AuthError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
       console.error('[API] /api/auth/login error:', err);
       res.status(500).json({ error: 'Не удалось выполнить вход. Попробуйте ещё раз.' });
     }
