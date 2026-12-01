@@ -23,7 +23,7 @@
 
 ## Overview
 
-**Legal RAG Assistant** is a full-stack production web application and data ingestion pipeline built for automotive rental-with-buyout (*leasing / "raskat"*) legal teams in the Russian Federation.
+**Legal RAG Assistant** is a full-stack web application and modular data collection and indexing pipeline for legal tasks in the Russian Federation. The system is designed to handle a wide range of legal queries (with a focus on the automotive industry).
 
 It combines:
 1. **A two-stage Hybrid RAG engine** powered by Google Gemini API, morphological Russian BM25 (`pymorphy3` / Russian Snowball stemmer), optional ChromaDB dense vectors (`BAAI/bge-m3`), and two-stage Cross-Encoder reranking (`BAAI/bge-reranker-v2-m3`).
@@ -89,17 +89,48 @@ flowchart TB
 
 ## Project Structure
 
-```mermaid
-flowchart LR
-    Root["/ (Repository Root)"]
-    Root --> ServerTS["server.ts<br/>Express entrypoint, API routes, HF Bucket startup sync"]
-    Root --> ServerDir["server/<br/>config.ts, hfStorage.ts, db.ts,<br/>ragEngine.ts, russianStemmer.ts, fileExtractor.ts"]
-    Root --> SrcDir["src/<br/>App.tsx, components/ (ChatView, Sidebar,<br/>SourceInspector, LegalExplorerView, PddExplorerView)"]
-    Root --> PyPipe["rag_pipeline/<br/>config.py, chunker.py, indexer.py,<br/>retriever.py, generator.py, hf_storage.py"]
-    Root --> PyColl["rag_collectors/<br/>runner.py, config/settings.py,<br/>collectors/ (gk_nk_laws, vsrf_court, pdd, raskatof_cars, auto_news)"]
-    Root --> Reqs["Split Dependencies<br/>requirements.txt (Server Runtime)<br/>requirements-ingest.txt (Scraping & Indexing)"]
-    Root --> UIDir["ui/<br/>Custom light/dark SVG/PNG icons"]
-    Root --> DataNote["data/ (Gitignored / Synced from HF Bucket ML-Khan/auto-legal-ai)<br/>legal/, pdd/, court/, news/, cars/, chroma/"]
+```text
+auto-legal-ai/
+├── server.ts                    # Express entrypoint, API routes, HF Bucket sync on startup
+├── server/                      # Server-side logic (Node.js)
+│   ├── config.ts
+│   ├── hfStorage.ts
+│   ├── db.ts
+│   ├── ragEngine.ts
+│   ├── russianStemmer.ts
+│   └── fileExtractor.ts
+├── src/                         # Frontend (React 19)
+│   ├── App.tsx
+│   └── components/
+│       ├── ChatView
+│       ├── Sidebar
+│       ├── SourceInspector
+│       ├── LegalExplorerView
+│       └── PddExplorerView
+├── rag_pipeline/                # Offline indexing (Python)
+│   ├── config.py
+│   ├── chunker.py
+│   ├── indexer.py
+│   ├── retriever.py
+│   ├── generator.py
+│   └── hf_storage.py
+├── rag_collectors/              # Data collectors (Python)
+│   ├── runner.py
+│   ├── config/settings.py
+│   └── collectors/
+│       ├── gk_nk_laws
+│       ├── vsrf_court
+│       ├── pdd
+│       └── auto_news
+├── ui/                          # Light/dark theme icons
+├── data/                        # Synced from HF Bucket ML-Khan/auto-legal-ai
+│   ├── legal/
+│   ├── pdd/
+│   ├── court/
+│   ├── news/
+│   └── chroma/
+├── requirements.txt             # Server runtime (serving pre-indexed KB)
+└── requirements-ingest.txt      # Data collection & indexing
 ```
 
 ---
@@ -230,7 +261,7 @@ python -m rag_pipeline.hf_storage --upload-kb
 
 ## О проекте
 
-**Legal RAG Assistant** — это full-stack веб-приложение и модульный конвейер сбора и индексации данных для юридических отделов компаний, занимающихся арендой автомобилей с последующим выкупом (*раскат / лизинг*) в Российской Федерации.
+**Legal RAG Assistant** — это full-stack веб-приложение и модульный конвейер сбора и индексации данных для юридических задач в Российской Федерации. Система рассчитана на широкий спектр правовых запросов(с упором на автомобильную отрасль).
 
 Система объединяет:
 1. **Двухэтапный гибридный RAG-движок** на базе Google Gemini API, морфологического поиска BM25 (`pymorphy3` / стеммер Портера), векторного поиска ChromaDB (`BAAI/bge-m3`) и двухэтапного реранкинга с Cross-Encoder (`BAAI/bge-reranker-v2-m3`).
@@ -296,21 +327,49 @@ flowchart TB
 
 ## Структура проекта
 
-```mermaid
-flowchart LR
-    Root["/ (Корень репозитория)"]
-    Root --> ServerTS["server.ts<br/>Точка входа Express, API, синхронизация HF Bucket при старте"]
-    Root --> ServerDir["server/<br/>config.ts, hfStorage.ts, db.ts,<br/>ragEngine.ts, russianStemmer.ts, fileExtractor.ts"]
-    Root --> SrcDir["src/<br/>App.tsx, components/ (ChatView, Sidebar,<br/>SourceInspector, LegalExplorerView, PddExplorerView)"]
-    Root --> PyPipe["rag_pipeline/<br/>config.py, chunker.py, indexer.py,<br/>retriever.py, generator.py, hf_storage.py"]
-    Root --> PyColl["rag_collectors/<br/>runner.py, config/settings.py,<br/>collectors/ (gk_nk_laws, vsrf_court, pdd, raskatof_cars, auto_news)"]
-    Root --> Reqs["Разделение зависимостей<br/>requirements.txt (Серверная работа с готовой БЗ)<br/>requirements-ingest.txt (Сбор данных и индексация)"]
-    Root --> UIDir["ui/<br/>Набор иконок для светлой и темной темы"]
-    Root --> DataNote["data/ (Загружается из HF Bucket ML-Khan/auto-legal-ai)<br/>legal/, pdd/, court/, news/, cars/, chroma/"]
+```text
+auto-legal-ai/
+├── server.ts                    # Точка входа Express, API, синхронизация HF Bucket при старте
+├── server/                      # Серверная логика (Node.js)
+│   ├── config.ts
+│   ├── hfStorage.ts
+│   ├── db.ts
+│   ├── ragEngine.ts
+│   ├── russianStemmer.ts
+│   └── fileExtractor.ts
+├── src/                         # Фронтенд (React 19)
+│   ├── App.tsx
+│   └── components/
+│       ├── ChatView
+│       ├── Sidebar
+│       ├── SourceInspector
+│       ├── LegalExplorerView
+│       └── PddExplorerView
+├── rag_pipeline/                # Офлайн-индексация (Python)
+│   ├── config.py
+│   ├── chunker.py
+│   ├── indexer.py
+│   ├── retriever.py
+│   ├── generator.py
+│   └── hf_storage.py
+├── rag_collectors/              # Сборщики данных (Python)
+│   ├── runner.py
+│   ├── config/settings.py
+│   └── collectors/
+│       ├── gk_nk_laws
+│       ├── vsrf_court
+│       ├── pdd
+│       └── auto_news
+├── ui/                          # Иконки для светлой и тёмной темы
+├── data/                        # Загружается из HF Bucket ML-Khan/auto-legal-ai
+│   ├── legal/
+│   ├── pdd/
+│   ├── court/
+│   ├── news/
+│   └── chroma/
+├── requirements.txt             # Серверная работа с готовой БЗ
+└── requirements-ingest.txt      # Сбор данных и индексация
 ```
-
----
-
 ## Ключевые возможности
 
 - **Гибридный поиск и реранкинг:** объединяет морфологический лексический поиск BM25 (`pymorphy3` / стеммер Портера), плотные эмбеддинги ChromaDB (`BAAI/bge-m3`), Reciprocal Rank Fusion (RRF), приоритетный буст отраслевых норм и двухэтапный реранкинг (эвристика -> `BAAI/bge-reranker-v2-m3`).
